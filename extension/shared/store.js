@@ -34,7 +34,11 @@ export function applyOps(lib, ops) {
     if (op.do === 'profile') Object.assign(lib.profile, op.patch);
     else if (op.do === 'add') lib[op.in][op.id] = { ...op.value };
     else if (op.do === 'edit') {
-      if (lib[op.in][op.id]) Object.assign(lib[op.in][op.id], op.patch);
+      const it = lib[op.in][op.id];
+      if (!it) continue;
+      // Swapping an image for a better copy leaves the old files unused.
+      for (const k of ['src', 'thumb']) if (op.patch[k] && it[k] !== op.patch[k] && it[k]?.startsWith('media/')) gone.push(it[k]);
+      Object.assign(it, op.patch);
     } else if (op.do === 'delete') {
       const it = lib[op.in][op.id];
       if (!it) continue;

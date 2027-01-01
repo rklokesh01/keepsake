@@ -1,6 +1,6 @@
 // A stand-in for GitHub: serves the site, the parts of the API it uses, and a few pages to save from.
 import http from 'http';import fs from 'fs';import path from 'path';
-const root=process.env.REPO;const files=new Map();const SKIP=new Set(['.git','media','tests','key.json']);
+const root=process.env.REPO;const files=new Map();const SKIP=new Set(['.git','.nojekyll','media','tests','key.json']);
 const walk=d=>{for(const f of fs.readdirSync(d)){if(SKIP.has(f))continue;const p=path.join(d,f);fs.statSync(p).isDirectory()?walk(p):files.set(path.relative(root,p),fs.readFileSync(p))}};walk(root);
 // Always start from an empty library, whatever the real one holds.
 files.set('data/library.json',Buffer.from('{"version":1,"profile":{"name":"","about":""},"channels":{},"blocks":{}}'));

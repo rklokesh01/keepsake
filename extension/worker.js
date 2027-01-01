@@ -7,9 +7,9 @@ const get = async () => ({ hover: true, off: [], channel: '', channels: {}, ...(
 
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   await chrome.contextMenus.removeAll();
-  chrome.contextMenus.create({ id: 'image', title: 'Save image to Library', contexts: ['image'] });
-  chrome.contextMenus.create({ id: 'text', title: 'Save text to Library', contexts: ['selection'] });
-  chrome.contextMenus.create({ id: 'page', title: 'Save page to Library', contexts: ['page'] });
+  chrome.contextMenus.create({ id: 'image', title: 'Save image to Keepsake', contexts: ['image'] });
+  chrome.contextMenus.create({ id: 'text', title: 'Save text to Keepsake', contexts: ['selection'] });
+  chrome.contextMenus.create({ id: 'page', title: 'Save page to Keepsake', contexts: ['page'] });
   if (reason === 'install') chrome.runtime.openOptionsPage();
 });
 

@@ -1,6 +1,6 @@
-# Library
+# Keepsake
 
-A private-feeling home for images, videos, links and notes. Runs on GitHub Pages; everything is stored in this repository.
+A home for images, videos, links and notes. Runs on GitHub Pages; everything is stored in this repository.
 
 ## Set up
 

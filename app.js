@@ -181,7 +181,7 @@ function query(r) {
 
 /* ---------- page ---------- */
 function topbar() {
-  const r = route(), name = lib.profile.name || cfg?.owner || guess?.owner || 'Library';
+  const r = route(), name = lib.profile.name || 'Keepsake';
   const sep = () => h('span', { class: 'sep' }, '/');
   const crumbs = [h('a', { href: '#/' }, name)];
   if (r.page === 'channel') for (const c of trail(r.id)) crumbs.push(sep(), h('a', { class: 'ch', href: channelHref(c.id) }, c.title));
@@ -528,7 +528,7 @@ function channelDialog(id, parent = null) {
 
 function settings() {
   if (!canEdit()) return connectDialog();
-  const name = h('input', { class: 'field', value: lib.profile.name, placeholder: cfg.owner }), about = h('textarea', { class: 'field', rows: 4, value: lib.profile.about });
+  const name = h('input', { class: 'field', value: lib.profile.name, placeholder: 'Keepsake' }), about = h('textarea', { class: 'field', rows: 4, value: lib.profile.about });
   const bytes = Object.values(lib.blocks).reduce((n, b) => n + (b.bytes || 0), 0), n = Object.keys(lib.blocks).length;
   dialog('Settings', h('form', { onsubmit: e => { e.preventDefault(); change([{ do: 'profile', patch: { name: name.value.trim(), about: about.value.trim() } }]); dlg.close(); } },
     h('label', {}, 'Name', name), h('label', {}, 'About', about),

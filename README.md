@@ -27,7 +27,8 @@ Channels are folders. A block can be in several, and channels can sit inside cha
 ## Good to know
 
 - **It's public.** Anyone with the address can look. Search engines are asked not to list it. Only someone with the token can change it.
-- **Space.** GitHub Pages allows 1 GB. Images are stored at up to 1600 px; change `MAX_EDGE` in `extension/shared/media.js` for more or less. Settings shows how much is used.
+- **Quality.** Images keep their original dimensions and file. Files over 5 MB are re-saved at the same dimensions in high quality. Camera and location data is removed from JPEG photos.
+- **Space.** GitHub Pages allows 1 GB. Full-size images use it faster; Settings shows how much is used.
 - **Publishing delay.** You see saves straight away. Visitors see them once GitHub republishes, usually within a few minutes.
 - **The token** is kept in your browser. If it expires or leaks, delete it on GitHub and make a new one. Other GitHub Pages sites under your username share the same browser storage, so only host code you trust there.
 - **Undo.** Every change is a commit, so anything deleted can be recovered from the repository history.

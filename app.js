@@ -467,16 +467,25 @@ function panel() {
   const own = canEdit(), i = current.indexOf(id), src = safeUrl(b.source);
   const save = (k, v) => { if ((lib.blocks[id]?.[k] || '') !== v) edit('blocks', id, { [k]: v }); };
   const vid = b.type === 'video' && parseVideo(b.source);
+  const big = b.type === 'image' && h('a', { target: '_blank', rel: 'noopener', style: 'color:var(--link)' }, 'Open full size');
+  function fullImage() {
+    const i = img(b, true);
+    if (!i || !big) return i;
+    i.addEventListener('load', () => big.href = i.currentSrc);
+    i.addEventListener('click', () => big.click());
+    i.style.cursor = 'zoom-in';
+    return i;
+  }
   const stage = vid ? h('iframe', { src: vid.embed, class: vid.short ? 'tall' : '', allow: 'fullscreen; encrypted-media; picture-in-picture', allowfullscreen: true, referrerpolicy: 'strict-origin-when-cross-origin', title: b.title || 'Video' })
     : b.type === 'text' ? (own ? h('textarea', { value: b.text || '', 'aria-label': 'Text', onchange: e => save('text', e.target.value) }) : h('div', { class: 'read' }, b.text || ''))
-    : img(b, true) || h('a', { class: 'btn', href: src, target: '_blank', rel: 'noopener noreferrer' }, 'Open ' + host(src));
+    : fullImage() || h('a', { class: 'btn', href: src, target: '_blank', rel: 'noopener noreferrer' }, 'Open ' + host(src));
 
   const tagBox = h('div'), drawTags = () => tagBox.replaceChildren(h('div', { class: 'tags', style: own ? 'margin-bottom:8px' : '' }, (lib.blocks[id]?.tags || []).map(t =>
     h('span', { class: 'tag' }, h('a', { href: '#/tag/' + encodeURIComponent(t), onclick: () => closeBlock() }, t),
       own && h('button', { class: 'text', 'aria-label': `Remove tag ${t}`, onclick: () => { edit('blocks', id, { tags: lib.blocks[id].tags.filter(x => x !== t) }); drawTags(); } }, '×')))));
   drawTags();
   const isOn = c => !!lib.blocks[id]?.channels?.includes(c);
-  const facts = [['Added', date(b.created)], b.w && ['Original size', `${b.w} × ${b.h}`],
+  const facts = [['Added', date(b.created)], b.w && ['Original size', `${b.w} × ${b.h}`], big && ['File', big],
     src && ['Source', h('a', { href: src, target: '_blank', rel: 'noopener noreferrer', style: 'color:var(--link)' }, host(src))]].filter(Boolean);
   const mine = (b.channels || []).filter(c => lib.channels[c]);
 

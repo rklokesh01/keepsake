@@ -10,7 +10,10 @@ chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   chrome.contextMenus.create({ id: 'image', title: 'Save image to Keepsake', contexts: ['image'] });
   chrome.contextMenus.create({ id: 'text', title: 'Save text to Keepsake', contexts: ['selection'] });
   chrome.contextMenus.create({ id: 'page', title: 'Save page to Keepsake', contexts: ['page'] });
-  if (reason === 'install') chrome.runtime.openOptionsPage();
+  if (reason === 'install') return chrome.runtime.openOptionsPage();
+  // Pick up the repository's current name if it was renamed.
+  const { cfg } = await get();
+  if (cfg) await chrome.storage.local.set({ cfg: { ...cfg, ...await new Store(cfg).connect() } });
 });
 
 // Saves run one at a time so that fast clicking never collides with itself.

@@ -1,4 +1,5 @@
 import { Store, emptyLibrary, normalise, applyOps, newId, safeUrl, parseVideo } from './extension/shared/store.js';
+import { lock, unlock, findBox, KEY_FILE, MIN_LENGTH } from './extension/shared/unlock.js';
 import { prepareImage } from './extension/shared/media.js';
 
 const $ = s => document.querySelector(s);
@@ -202,7 +203,7 @@ function topbar() {
   if (!had) box.value = r.q;
   const bits = [h('div', { class: 'crumbs' }, crumbs), h('span', { id: 'status' }), box,
     canEdit() && h('button', { onclick: () => channelDialog() }, 'New channel'),
-    h('button', { class: 'text', onclick: settings }, canEdit() ? 'Settings' : 'Connect')].filter(Boolean);
+    h('button', { class: 'text', onclick: settings }, canEdit() ? 'Settings' : 'Sign in')].filter(Boolean);
   $('#top').replaceChildren(...bits);
   if (had) box.focus();
   status();
@@ -270,7 +271,7 @@ function render() {
 
   const empty = !all.length && h('div', { class: 'empty' },
     r.q ? h('p', {}, `Nothing matches “${r.q}”.`)
-    : !canEdit() && !Object.keys(lib.blocks).length ? [h('p', {}, 'This library is empty. If it’s yours, connect it to GitHub to start saving.'), h('button', { class: 'btn main', onclick: settings }, 'Connect')]
+    : !canEdit() && !Object.keys(lib.blocks).length ? [h('p', {}, 'This library is empty. If it’s yours, sign in to start saving.'), h('button', { class: 'btn main', onclick: settings }, 'Sign in')]
     : r.page === 'channels' ? h('p', {}, 'No channels yet. Create one to group blocks; channels can sit inside other channels.')
     : r.page === 'unsorted' ? h('p', {}, 'Everything is in a channel.')
     : canEdit() ? h('p', {}, 'Drop images anywhere, paste them, or save from any site with the browser extension.') : h('p', {}, 'Nothing here yet.'));
@@ -528,7 +529,7 @@ function bulkbar() {
 const dlg = $('#dialog');
 function dialog(title, ...kids) { dlg.replaceChildren(h('h2', {}, title), h('div', { style: 'display:grid;gap:14px' }, kids)); dlg.showModal(); }
 const done = () => h('div', { class: 'acts' }, h('button', { class: 'btn main', onclick: () => dlg.close() }, 'Done'));
-dlg.addEventListener('close', () => { dlg.replaceChildren(); if (ready) render(); });
+dlg.addEventListener('close', () => { if (dlg.open) return; dlg.replaceChildren(); if (ready) render(); });
 
 function channelDialog(id, parent = null) {
   const c = id ? lib.channels[id] : { title: '', note: '', parent };
@@ -545,17 +546,60 @@ function channelDialog(id, parent = null) {
       h('span', { style: 'flex:1' }), h('button', { type: 'button', class: 'text', onclick: () => dlg.close() }, 'Cancel'), h('button', { class: 'btn main' }, id ? 'Save' : 'Create'))));
 }
 
+async function signIn() {
+  let box = guess && await findBox(guess);
+  if (!box) try { const r = await fetch(KEY_FILE, { cache: 'no-store' }); if (r.ok) box = await r.json(); } catch { }
+  box?.data ? passwordDialog(box) : connectDialog();
+}
+async function connectWith(where, token) {
+  const s = new Store({ ...where, token });
+  cfg = { ...await s.connect(), token };
+  store = s; write('cfg', cfg);
+  dlg.close(); await load();
+}
+function passwordDialog(box) {
+  const where = guess || { owner: 'rklokesh01', repo: 'keepsake' };
+  const pw = h('input', { class: 'field', type: 'password', required: true, autocomplete: 'current-password' });
+  const err = h('p', { class: 'bad', role: 'alert' }), go = h('button', { class: 'btn main' }, 'Sign in');
+  dialog('Sign in', h('form', { onsubmit: async e => {
+    e.preventDefault(); err.textContent = ''; go.disabled = true; go.textContent = 'Signing in…';
+    try { await connectWith(where, await unlock(box, pw.value)); } catch (x) { err.textContent = x.message; }
+    go.disabled = false; go.textContent = 'Sign in';
+  } }, h('input', { type: 'text', autocomplete: 'username', value: 'Keepsake', hidden: true }), h('label', {}, 'Password', pw), err,
+    h('div', { class: 'acts' }, h('button', { type: 'button', class: 'text', onclick: () => { dlg.close(); connectDialog(); } }, 'Use a token'), h('span', { style: 'flex:1' }),
+      h('button', { type: 'button', class: 'text', onclick: () => dlg.close() }, 'Cancel'), go)));
+}
+function setPasswordDialog() {
+  const field = () => h('input', { class: 'field', type: 'password', required: true, minLength: MIN_LENGTH, autocomplete: 'new-password' });
+  const a = field(), b = field(), err = h('p', { class: 'bad', role: 'alert' }), go = h('button', { class: 'btn main' }, 'Save password');
+  dialog('Password for all browsers', h('form', { onsubmit: async e => {
+    e.preventDefault(); err.textContent = '';
+    if (a.value !== b.value) return err.textContent = 'The two passwords don’t match.';
+    if (jobs.length || flushing) return err.textContent = 'Wait for saving to finish first.';
+    go.disabled = true; go.textContent = 'Saving…'; flushing = true;
+    try {
+      const box = await lock(store.token, a.value);
+      adopt(await store.commit([], [{ path: KEY_FILE, blob: new Blob([box]) }], 'Update sign-in'));
+      dlg.close(); toast('Password saved. Use it to sign in on any browser.');
+    } catch (x) { err.textContent = x.message; }
+    flushing = false; go.disabled = false; go.textContent = 'Save password'; status();
+  } }, h('p', {}, `Type this once in each browser or Chrome profile instead of the token. Use at least ${MIN_LENGTH} characters that you don’t use anywhere else, such as four or five random words.`),
+    h('input', { type: 'text', autocomplete: 'username', value: 'Keepsake', hidden: true }), h('label', {}, 'Password', a), h('label', {}, 'Repeat password', b), err,
+    h('div', { class: 'acts' }, h('button', { type: 'button', class: 'text', onclick: () => dlg.close() }, 'Cancel'), go)));
+}
+
 function settings() {
-  if (!canEdit()) return connectDialog();
+  if (!canEdit()) return signIn();
   const name = h('input', { class: 'field', value: lib.profile.name, placeholder: 'Keepsake' }), about = h('textarea', { class: 'field', rows: 4, value: lib.profile.about });
   const bytes = Object.values(lib.blocks).reduce((n, b) => n + (b.bytes || 0), 0), n = Object.keys(lib.blocks).length;
   dialog('Settings', h('form', { onsubmit: e => { e.preventDefault(); change([{ do: 'profile', patch: { name: name.value.trim(), about: about.value.trim() } }]); dlg.close(); } },
     h('label', {}, 'Name', name), h('label', {}, 'About', about),
+    h('button', { type: 'button', class: 'btn', onclick: () => { dlg.close(); setPasswordDialog(); } }, 'Set a password for all browsers'),
     h('p', { style: 'color:var(--mid)' }, `${count(n)}, using ${(bytes / 1e6).toFixed(bytes < 1e8 ? 1 : 0)} MB of the 1,000 MB GitHub Pages allows. Saving to ${cfg.owner}/${cfg.repo}.`),
     h('div', { class: 'acts' }, h('button', { type: 'button', class: 'bad', onclick: () => {
       if (jobs.length || flushing) return toast('Wait for saving to finish first.');
       cfg = store = null; moved = false; write('cfg', null); localStorage.removeItem(OLD); dlg.close(); load();
-    } }, 'Disconnect this browser'), h('span', { style: 'flex:1' }), h('button', { type: 'button', class: 'text', onclick: () => dlg.close() }, 'Cancel'), h('button', { class: 'btn main' }, 'Save'))));
+    } }, 'Sign out'), h('span', { style: 'flex:1' }), h('button', { type: 'button', class: 'text', onclick: () => dlg.close() }, 'Cancel'), h('button', { class: 'btn main' }, 'Save'))));
 }
 function connectDialog() {
   const repo = h('input', { class: 'field', required: true, placeholder: 'username/keepsake', value: guess ? `${guess.owner}/${guess.repo}` : '', autocapitalize: 'off', spellcheck: false });
@@ -567,10 +611,7 @@ function connectDialog() {
     if (!m) return err.textContent = 'Write the repository as username/name.';
     go.disabled = true; go.textContent = 'Connecting…';
     try {
-      const s = new Store({ owner: m[1], repo: m[2], token: token.value.trim() });
-      const where = await s.connect();
-      cfg = { ...where, token: s.token }; store = s; write('cfg', cfg);
-      dlg.close(); await load();
+      await connectWith({ owner: m[1], repo: m[2] }, token.value.trim());
     } catch (x) { err.textContent = x.message; }
     go.disabled = false; go.textContent = 'Connect';
   } }, h('p', {}, 'Only the owner needs this. Visitors can look without connecting.'),

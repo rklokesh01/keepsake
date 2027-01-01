@@ -30,5 +30,6 @@ Channels are folders. A block can be in several, and channels can sit inside cha
 - **Quality.** Images keep their original dimensions and file. Files over 5 MB are re-saved at the same dimensions in high quality. Camera and location data is removed from JPEG photos.
 - **Space.** GitHub Pages allows 1 GB. Full-size images use it faster; Settings shows how much is used.
 - **Publishing delay.** You see saves straight away. Visitors see them once GitHub republishes, usually within a few minutes.
+- **One password.** In Settings, set a password for all browsers. Then any browser, and the extension, can sign in with it instead of the token. It works by storing the token in this repository, encrypted. The file is public, so use a long password that you don't use elsewhere. To change a password someone may know, also delete the token and make a new one.
 - **The token** is kept in your browser. If it expires or leaks, delete it on GitHub and make a new one. Other GitHub Pages sites under your username share the same browser storage, so only host code you trust there.
 - **Undo.** Every change is a commit, so anything deleted can be recovered from the repository history.

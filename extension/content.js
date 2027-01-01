@@ -60,20 +60,13 @@
   addEventListener('scroll', () => { btn.hidden = true; target = null; }, { passive: true, capture: true });
   document.documentElement.addEventListener('mouseleave', () => btn.hidden = true);
 
-  // Best quality first, with the version on the page as a fallback.
+  // The largest version the page offers; the extension then looks for the original behind it.
   function urls({ el, kind }) {
     if (kind === 'video') return [el.poster].filter(Boolean);
     const shown = kind === 'bg' ? bg(el) : el.currentSrc || el.src;
     const sets = [el.srcset, ...(el.closest('picture') ? [...el.closest('picture').querySelectorAll('source')].map(s => s.srcset) : [])].filter(Boolean);
     const list = sets.flatMap(s => s.split(/,\s+/)).map(s => s.trim().split(/\s+/)).map(([u, d]) => ({ u, n: parseFloat(d) || 1 })).sort((a, b) => b.n - a.n);
-    const best = [];
-    try {
-      const u = new URL(shown, location.href);
-      if (u.hostname === 'i.pinimg.com') best.push(u.href.replace(/\/\d+x\d*(_RS)?\//, '/originals/'), u.href.replace(/\/\d+x\d*(_RS)?\//, '/736x/'));
-      if (u.hostname === 'pbs.twimg.com' && u.searchParams.has('name')) { const o = new URL(u); o.searchParams.set('name', 'orig'); best.push(o.href); }
-      if (u.hostname === 'cdn.dribbble.com') best.push(u.origin + u.pathname);
-    } catch { /* not a normal address */ }
-    return [...new Set([...best, list[0]?.u, shown].filter(Boolean).map(u => { try { return new URL(u, location.href).href; } catch { return ''; } }))];
+    return [...new Set([list[0]?.u, shown].filter(Boolean).map(u => { try { return new URL(u, location.href).href; } catch { return ''; } }))];
   }
   const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
 
@@ -83,7 +76,7 @@
     const t = target, r = t.el.getBoundingClientRect();
     let link = '';
     try { const u = new URL(t.link); if (u.hostname === location.hostname && u.pathname.length > 1) link = u.href; } catch { /* no link */ }
-    const item = { kind: t.kind === 'video' ? 'video' : 'image', urls: urls(t), source: t.kind === 'video' && !/^\/?$/.test(location.pathname) ? location.href : link || location.href,
+    const item = { named: !!(t.el.alt || t.el.getAttribute('aria-label')), kind: t.kind === 'video' ? 'video' : 'image', urls: urls(t), source: t.kind === 'video' && !/^\/?$/.test(location.pathname) ? location.href : link || location.href,
       title: t.el.alt || t.el.getAttribute('aria-label') || document.title, rect: { x: r.left, y: r.top, w: r.width, h: r.height }, dpr: devicePixelRatio };
     // A thumbnail that links to a YouTube video is saved as that video.
     if (/(^|\.)youtube\.com$/.test(location.hostname) && /\/(shorts\/|watch\?)/.test(link)) { item.kind = 'video'; item.source = link; }

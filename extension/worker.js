@@ -1,5 +1,6 @@
 import { Store, newId, parseVideo, safeUrl, siteUrl } from './shared/store.js';
 import { prepareImage } from './shared/media.js';
+import { originalUrls, lookUp } from './shared/originals.js';
 
 // Keep the token away from web pages.
 chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
@@ -13,7 +14,9 @@ chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   if (reason === 'install') return chrome.runtime.openOptionsPage();
   // Pick up the repository's current name if it was renamed.
   const { cfg } = await get();
-  if (cfg) await chrome.storage.local.set({ cfg: { ...cfg, ...await new Store(cfg).connect() } });
+  if (!cfg) return;
+  await chrome.storage.local.set({ cfg: { ...cfg, ...await new Store(cfg).connect() } });
+  await upgradeSaved();
 });
 
 // Saves run one at a time so that fast clicking never collides with itself.
@@ -38,6 +41,44 @@ async function fetchImage(urls) {
     } catch { /* try the next one */ }
   }
   return null;
+}
+
+async function sizeOf(blob) {
+  try { const b = await createImageBitmap(blob), s = { w: b.width, h: b.height }; b.close(); return s; } catch { return null; }
+}
+const sameShape = (a, b) => Math.abs(a.w / a.h / (b.w / b.h) - 1) < 0.02;
+
+// The best copy available: the original behind the preview, or a larger one from the image's own page.
+async function bestImage(urls, source, pageUrl) {
+  const blob = await fetchImage([...(urls || []).flatMap(originalUrls), ...(urls || [])]);
+  if (!source || source === pageUrl) return { blob };
+  const more = await lookUp(source);
+  const other = await fetchImage(more.urls);
+  if (!other) return { blob, title: more.title };
+  const [a, b] = [blob && await sizeOf(blob), await sizeOf(other)];
+  // Pages sometimes advertise a different picture, so it must be the same shape and bigger.
+  return { blob: !a || (b && b.w > a.w && sameShape(a, b)) ? (a || more.exact ? other : blob) : blob, title: more.title };
+}
+
+// Replaces images that earlier versions saved as small copies.
+async function upgradeSaved() {
+  const { lib } = await new Store((await get()).cfg).load();
+  let ops = [], files = [], size = 0;
+  const flush = async () => { if (ops.length) { const o = ops, f = files; ops = []; files = []; size = 0; await queue(() => commit(o, f, 'Replace previews with originals')); } };
+  for (const [id, b] of Object.entries(lib.blocks)) {
+    if (b.type !== 'image' || b.full || !b.source || !b.w || !/^media\//.test(b.src || '')) continue;
+    try {
+      const more = await lookUp(b.source), blob = await fetchImage(more.urls), s = blob && await sizeOf(blob);
+      const stored = b.w * Math.min(1, 1600 / Math.max(b.w, b.h));
+      if (!s || s.w <= stored || !sameShape(s, b)) continue;
+      const p = await prepareImage(blob, newId());
+      const patch = { ...p.fields, full: true };
+      if (more.title && / \| Are\.na$/.test(b.title)) patch.title = more.title;
+      ops.push({ do: 'edit', in: 'blocks', id, patch }); files.push(...p.files); size += p.fields.bytes;
+      if (size > 8e6) await flush();
+    } catch { /* leave this one as it is */ }
+  }
+  await flush();
 }
 
 async function screenshot(tab, rect, dpr) {
@@ -65,7 +106,10 @@ async function save(item, tab) {
     // The screenshot has to happen now, while the thing is still on screen.
     const needShot = item.kind === 'page' ? !video : true;
     const shot = needShot ? await screenshot(tab, item.rect, item.dpr || 1).catch(() => null) : null;
-    const blob = await fetchImage(video ? video.thumbs : item.urls) || (item.rect || item.kind === 'page' ? shot : null);
+    const best = item.kind === 'image' ? await bestImage(item.urls, value.source, tab.url) : { blob: await fetchImage(video ? video.thumbs : item.urls) };
+    if (best.title && !item.named) value.title = best.title.slice(0, 200);
+    if (best.blob && item.kind === 'image') value.full = true;
+    const blob = best.blob || (item.rect || item.kind === 'page' ? shot : null);
     if (blob) { const p = await prepareImage(blob, id); files = p.files; Object.assign(value, p.fields); }
     else if (item.kind === 'image') throw new Error('This site didn’t let the image be copied.');
   }

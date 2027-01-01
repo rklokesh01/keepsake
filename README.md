@@ -4,10 +4,10 @@ A home for images, videos, links and notes. Runs on GitHub Pages; everything is 
 
 ## Set up
 
-1. **Create the repository.** On GitHub, make a new public repository called `library`. Tick "Add a README file".
+1. **Create the repository.** On GitHub, make a new public repository called `keepsake`. Tick "Add a README file".
 2. **Upload.** In the repository choose Add file, Upload files. Unzip the download and drag in everything *inside* the folder, including `data` and `extension`. Commit.
-3. **Turn on the site.** Settings, Pages, Deploy from a branch, `main`, `/ (root)`, Save. After a minute or two it's at `https://YOUR-USERNAME.github.io/library/`.
-4. **Create a token.** Open https://github.com/settings/personal-access-tokens/new. Choose "Only select repositories" and pick `library`. Under permissions add **Contents: Read and write**. Copy the token.
+3. **Turn on the site.** Settings, Pages, Deploy from a branch, `main`, `/ (root)`, Save. After a minute or two it's at `https://YOUR-USERNAME.github.io/keepsake/`.
+4. **Create a token.** Open https://github.com/settings/personal-access-tokens/new. Choose "Only select repositories" and pick `keepsake`. Under permissions add **Contents: Read and write**. Copy the token.
 5. **Connect the site.** Open your site, click Connect, and paste the token.
 6. **Add the Save button to Chrome** (also Edge, Brave, Arc). Open `chrome://extensions`, turn on Developer mode, click Load unpacked, and pick the `extension` folder on your computer. Paste the same repository and token. Keep that folder where it is, and reload tabs that were already open.
 

@@ -24,6 +24,12 @@ const write = (k, v) => { try { localStorage.setItem(KEY + k, JSON.stringify(v))
 /* ---------- state ---------- */
 let lib = emptyLibrary();
 let cfg = read('cfg', null);
+// The site used to live at /library/. Carry that browser's connection over so nobody has to reconnect.
+const OLD = 'library:/library/cfg';
+let moved = false;
+if (!cfg && !KEY.endsWith(':/library/')) {
+  try { cfg = JSON.parse(localStorage.getItem(OLD)); moved = !!cfg; } catch { }
+}
 let store = cfg && new Store(cfg);
 let prefs = { sort: 'new', view: 'grid', size: 220, ...read('prefs', {}) };
 let headOid = null, loadError = '', ready = false;
@@ -91,6 +97,10 @@ async function refresh() {
 async function load() {
   loadError = '';
   try {
+    if (store && moved) {
+      cfg = { ...await store.connect(), token: store.token };
+      write('cfg', cfg); localStorage.removeItem(OLD); moved = false;
+    }
     if (store) { const r = await store.load(); lib = r.lib; headOid = r.oid; }
     else {
       const r = await fetch('data/library.json', { cache: 'no-cache' });
@@ -535,11 +545,11 @@ function settings() {
     h('p', { style: 'color:var(--mid)' }, `${count(n)}, using ${(bytes / 1e6).toFixed(bytes < 1e8 ? 1 : 0)} MB of the 1,000 MB GitHub Pages allows. Saving to ${cfg.owner}/${cfg.repo}.`),
     h('div', { class: 'acts' }, h('button', { type: 'button', class: 'bad', onclick: () => {
       if (jobs.length || flushing) return toast('Wait for saving to finish first.');
-      cfg = store = null; write('cfg', null); dlg.close(); load();
+      cfg = store = null; moved = false; write('cfg', null); localStorage.removeItem(OLD); dlg.close(); load();
     } }, 'Disconnect this browser'), h('span', { style: 'flex:1' }), h('button', { type: 'button', class: 'text', onclick: () => dlg.close() }, 'Cancel'), h('button', { class: 'btn main' }, 'Save'))));
 }
 function connectDialog() {
-  const repo = h('input', { class: 'field', required: true, placeholder: 'username/library', value: guess ? `${guess.owner}/${guess.repo}` : '', autocapitalize: 'off', spellcheck: false });
+  const repo = h('input', { class: 'field', required: true, placeholder: 'username/keepsake', value: guess ? `${guess.owner}/${guess.repo}` : '', autocapitalize: 'off', spellcheck: false });
   const token = h('input', { class: 'field', required: true, type: 'password', placeholder: 'github_pat_…', autocomplete: 'off' });
   const err = h('p', { class: 'bad', role: 'alert' }), go = h('button', { class: 'btn main' }, 'Connect');
   dialog('Connect to GitHub', h('form', { onsubmit: async e => {

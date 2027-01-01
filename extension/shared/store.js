@@ -37,13 +37,13 @@ export function applyOps(lib, ops) {
       const it = lib[op.in][op.id];
       if (!it) continue;
       // Swapping an image for a better copy leaves the old files unused.
-      for (const k of ['src', 'thumb']) if (op.patch[k] && it[k] !== op.patch[k] && it[k]?.startsWith('media/')) gone.push(it[k]);
+      for (const k of ['src', 'thumb', 'clip']) if (op.patch[k] && it[k] !== op.patch[k] && it[k]?.startsWith('media/')) gone.push(it[k]);
       Object.assign(it, op.patch);
     } else if (op.do === 'delete') {
       const it = lib[op.in][op.id];
       if (!it) continue;
       if (op.in === 'blocks') {
-        for (const p of [it.src, it.thumb]) if (p && p.startsWith('media/')) gone.push(p);
+        for (const p of [it.src, it.thumb, it.clip]) if (p && p.startsWith('media/')) gone.push(p);
       } else {
         for (const c of Object.values(lib.channels)) if (c.parent === op.id) c.parent = it.parent || null;
         for (const b of Object.values(lib.blocks)) if (b.channels?.includes(op.id)) b.channels = b.channels.filter(x => x !== op.id);

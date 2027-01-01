@@ -76,8 +76,8 @@
     const t = target, r = t.el.getBoundingClientRect();
     let link = '';
     try { const u = new URL(t.link); if (u.hostname === location.hostname && u.pathname.length > 1) link = u.href; } catch { /* no link */ }
-    const item = { named: !!(t.el.alt || t.el.getAttribute('aria-label')), kind: t.kind === 'video' ? 'video' : 'image', urls: urls(t), source: t.kind === 'video' && !/^\/?$/.test(location.pathname) ? location.href : link || location.href,
-      title: t.el.alt || t.el.getAttribute('aria-label') || document.title, rect: { x: r.left, y: r.top, w: r.width, h: r.height }, dpr: devicePixelRatio };
+    const item = { named: !!(t.el.alt || t.el.getAttribute('aria-label')), kind: t.kind === 'video' ? 'video' : 'image', urls: urls(t), source: t.kind === 'video' && !/(pinterest\.[a-z.]+|are\.na)$/.test(location.hostname) && !/^\/?$/.test(location.pathname) ? location.href : link || location.href,
+      clip: t.kind === 'video' && /^https?:/.test(t.el.currentSrc || '') && !/\.(m3u8|mpd)(\?|$)/.test(t.el.currentSrc) ? t.el.currentSrc : '', title: t.el.alt || t.el.getAttribute('aria-label') || document.title, rect: { x: r.left, y: r.top, w: r.width, h: r.height }, dpr: devicePixelRatio };
     // A thumbnail that links to a YouTube video is saved as that video.
     if (/(^|\.)youtube\.com$/.test(location.hostname) && /\/(shorts\/|watch\?)/.test(link)) { item.kind = 'video'; item.source = link; }
     btn.hidden = true; toast.hidden = true; target = null;

@@ -1,5 +1,6 @@
 import { Store, newId, parseVideo, safeUrl, siteUrl } from './shared/store.js';
 import { prepareImage } from './shared/media.js';
+import { prepareClip, clipExt, MAX_CLIP } from './shared/clips.js';
 import { originalUrls, lookUp } from './shared/originals.js';
 
 // Keep the token away from web pages.
@@ -60,12 +61,39 @@ async function bestImage(urls, source, pageUrl) {
   return { blob: !a || (b && b.w > a.w && sameShape(a, b)) ? (a || more.exact ? other : blob) : blob, title: more.title };
 }
 
-// Replaces images that earlier versions saved as small copies.
+async function fetchClip(url) {
+  try {
+    const r = await fetch(url, { signal: AbortSignal.timeout(90000) });
+    if (!r.ok || +r.headers.get('content-length') > MAX_CLIP) { r.body?.cancel(); return null; }
+    const b = await r.blob();
+    return b.size > 1000 && b.size <= MAX_CLIP && clipExt(b.type, url) ? b : null;
+  } catch { return null; }
+}
+// Copies the clip if it fits; a bigger one plays from the site it came from.
+async function clipParts(url, id, cover) {
+  const blob = await fetchClip(url);
+  if (blob) { const p = await prepareClip(blob, id, { name: url, cover }); return { files: p.files, fields: { type: 'clip', from: url, ...p.fields } }; }
+  const p = cover ? await prepareImage(cover, id).catch(() => null) : null, thumb = p?.files.find(f => f.path === p.fields.thumb);
+  return { files: thumb ? [thumb] : [], fields: { type: 'clip', from: url, clip: url, ...(thumb ? { thumb: p.fields.thumb, w: p.fields.w, h: p.fields.h, bytes: thumb.blob.size } : {}) } };
+}
+const hasOwnClips = u => { try { return /(^|\.)(pinterest\.[a-z.]+|are\.na)$/.test(new URL(u).hostname); } catch { return false; } };
+
+// Replaces images that earlier versions saved as small copies, and stills that should have been clips.
 async function upgradeSaved() {
   const { lib } = await new Store((await get()).cfg).load();
   let ops = [], files = [], size = 0;
   const flush = async () => { if (ops.length) { const o = ops, f = files; ops = []; files = []; size = 0; await queue(() => commit(o, f, 'Replace previews with originals')); } };
   for (const [id, b] of Object.entries(lib.blocks)) {
+    if (b.type === 'link' && hasOwnClips(b.source) && b.thumb) {
+      const more = await lookUp(b.source);
+      if (!more.video) continue;
+      const cover = await fetchImage(more.urls);
+      const p = await clipParts(more.video, newId(), cover).catch(() => null);
+      if (!p) continue;
+      await flush();
+      await queue(() => commit([{ do: 'edit', in: 'blocks', id, patch: { ...p.fields, full: true } }], p.files, 'Replace a still with its clip')).catch(() => { });
+      continue;
+    }
     if (b.type !== 'image' || b.full || !b.source || !b.w || !/^media\//.test(b.src || '')) continue;
     try {
       const more = await lookUp(b.source), blob = await fetchImage(more.urls), s = blob && await sizeOf(blob);
@@ -106,11 +134,21 @@ async function save(item, tab) {
     // The screenshot has to happen now, while the thing is still on screen.
     const needShot = item.kind === 'page' ? !video : true;
     const shot = needShot ? await screenshot(tab, item.rect, item.dpr || 1).catch(() => null) : null;
-    const best = item.kind === 'image' ? await bestImage(item.urls, value.source, tab.url) : { blob: await fetchImage(video ? video.thumbs : item.urls) };
+    // A clip, if this is one: from the site's own page, or a plain file in the player.
+    const own = !video && item.kind !== 'page' && hasOwnClips(value.source) ? await lookUp(value.source) : null;
+    const clipUrl = !video && item.kind !== 'page' && (own?.video || item.clip);
+    if (clipUrl) {
+      const cover = await fetchImage([...(own?.urls || []), ...(item.urls || []).flatMap(originalUrls), ...(item.urls || [])]) || shot;
+      const p = await clipParts(clipUrl, id, cover);
+      Object.assign(value, p.fields, { full: true }); files = p.files;
+      if (own?.title && !item.named) value.title = own.title.slice(0, 200);
+    }
+    const best = clipUrl ? {} : item.kind === 'image' ? await bestImage(item.urls, value.source, tab.url) : { blob: await fetchImage(video ? video.thumbs : item.urls) };
     if (best.title && !item.named) value.title = best.title.slice(0, 200);
     if (best.blob && item.kind === 'image') value.full = true;
     const blob = best.blob || (item.rect || item.kind === 'page' ? shot : null);
-    if (blob) { const p = await prepareImage(blob, id); files = p.files; Object.assign(value, p.fields); }
+    if (clipUrl) { /* ready */ }
+    else if (blob) { const p = await prepareImage(blob, id); files = p.files; Object.assign(value, p.fields); }
     else if (item.kind === 'image') throw new Error('This site didn’t let the image be copied.');
   }
   const lib = await queue(() => commit([{ do: 'add', in: 'blocks', id, value }], files, 'Add 1 block'));

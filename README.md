@@ -18,7 +18,7 @@ A home for images, videos, links and notes. Runs on GitHub Pages; everything is 
 - Press Alt+Shift+S, or use the toolbar button, to save a page with a screenshot.
 - On the site: drop, paste or choose images; paste links; write notes.
 
-YouTube videos and Shorts play inside the library. Other videos are kept as a still image with a link back.
+Videos from Pinterest and Are.na, video files you upload, and plain video files on other sites are saved as clips. Files up to 25 MB are copied; bigger ones from a site play from that site. YouTube and Vimeo play inside the library. Streaming sites such as Instagram and TikTok are kept as a still image with a link back.
 
 ## Organise
 

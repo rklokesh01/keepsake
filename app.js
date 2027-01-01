@@ -1,6 +1,7 @@
 import { Store, emptyLibrary, normalise, applyOps, newId, safeUrl, parseVideo } from './extension/shared/store.js';
 import { lock, unlock, findBox, KEY_FILE, MIN_LENGTH } from './extension/shared/unlock.js';
 import { prepareImage } from './extension/shared/media.js';
+import { prepareClip, clipExt } from './extension/shared/clips.js';
 
 const $ = s => document.querySelector(s);
 const PAGE = 120;                       // tiles rendered at a time
@@ -145,6 +146,40 @@ function img(block, full) {
   e.src = urls.shift();
   e.onerror = () => { const n = urls.shift(); if (n) e.src = n; else e.onerror = null; };
   return e;
+}
+
+// Every place a clip can be played from, best first.
+function clipUrls(b) {
+  const out = [], path = b.clip || '', g = cfg || guess;
+  if (local.has(path)) out.push(local.get(path));
+  else if (path.startsWith('media/')) {
+    out.push(path);
+    if (g) out.push(`https://raw.githubusercontent.com/${g.owner}/${g.repo}/${g.branch}/${path}`);
+    if (Date.now() - b.created < 15 * 60e3) out.reverse();
+  } else out.push(safeUrl(path));
+  if (b.from) out.push(safeUrl(b.from));
+  return [...new Set(out.filter(Boolean))];
+}
+function player(b, props) {
+  const urls = clipUrls(b), v = h('video', { playsInline: true, loop: true, ...props });
+  v.addEventListener('error', () => { const n = urls.shift(); if (n) v.src = n; });
+  v.src = urls.shift() || '';
+  return v;
+}
+// A still from the clip, for its cover.
+async function coverOf(file) {
+  const v = h('video', { muted: true, playsInline: true, preload: 'auto' }), url = URL.createObjectURL(file);
+  try {
+    await new Promise((ok, no) => {
+      v.onloadeddata = () => { v.currentTime = Math.min(0.5, (v.duration || 1) / 4); };
+      v.onseeked = ok; v.onerror = () => no(new Error('This browser can’t play this video. Save it as MP4 and try again.'));
+      setTimeout(() => no(new Error('This video took too long to open.')), 20000);
+      v.src = url;
+    });
+    const c = new OffscreenCanvas(v.videoWidth, v.videoHeight);
+    c.getContext('2d').drawImage(v, 0, 0);
+    return await c.convertToBlob({ type: 'image/png' });
+  } finally { v.removeAttribute('src'); v.load(); URL.revokeObjectURL(url); }
 }
 
 /* ---------- queries ---------- */
@@ -338,6 +373,18 @@ function click(id, e) {
 function face(b) {
   const im = img(b);
   if (b.type === 'text') return h('button', { class: 'sq words' }, (b.text || '').slice(0, 600));
+  if (b.type === 'clip') {
+    const sq = h('button', { class: 'sq' }, im, h('span', { class: 'play' }, 'Video'));
+    let v;
+    sq.addEventListener('pointerenter', e => {
+      if (e.pointerType === 'touch' || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      v = player(b, { muted: true, autoplay: true, class: 'preview' });
+      v.addEventListener('playing', () => v?.classList.add('on'));
+      sq.append(v);
+    });
+    sq.addEventListener('pointerleave', () => { if (v) { v.pause(); v.removeAttribute('src'); v.load(); v.remove(); v = null; } });
+    return sq;
+  }
   if (!im) return h('button', { class: 'sq link' }, b.title || b.source);
   return h('button', { class: 'sq' }, im, b.type === 'video' && h('span', { class: 'play' }, 'Play'), b.type === 'link' && h('span', { class: 'play' }, host(b.source)));
 }
@@ -363,34 +410,35 @@ function blockRow(b) {
 let adderNode;
 function adder() {
   if (adderNode) return adderNode;
-  const file = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, onchange: () => { addFiles([...file.files]); file.value = ''; } });
-  const ta = h('textarea', { placeholder: 'Drop or paste images, paste a link, or write something', 'aria-label': 'Add a block',
+  const file = h('input', { type: 'file', accept: 'image/*,video/mp4,video/webm,video/quicktime', multiple: true, hidden: true, onchange: () => { addFiles([...file.files]); file.value = ''; } });
+  const ta = h('textarea', { placeholder: 'Drop or paste images and videos, paste a link, or write something', 'aria-label': 'Add a block',
     onkeydown: e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) submit(); } });
   const submit = () => { const v = ta.value.trim(); if (v) { ta.value = ''; addText(v); } };
   return adderNode = h('div', { class: 'cell adder' }, h('div', { class: 'sq' }, ta,
-    h('div', { class: 'row' }, h('button', { class: 'text', onclick: () => file.click() }, 'Choose images'), h('button', { onclick: submit }, 'Add'))), file, h('span', { class: 'cap' }));
+    h('div', { class: 'row' }, h('button', { class: 'text', onclick: () => file.click() }, 'Choose files'), h('button', { onclick: submit }, 'Add'))), file, h('span', { class: 'cap' }));
 }
 const here = () => { const r = route(); return { channels: r.page === 'channel' && lib.channels[r.id] ? [r.id] : [], tags: r.page === 'tag' ? [r.id] : [] }; };
 const block = (type, fields, at = here()) => ({ type, title: '', note: '', ...at, created: Date.now(), ...fields });
 const addOp = (id, value) => ({ do: 'add', in: 'blocks', id, value });
 
 async function addFiles(files) {
-  files = files.filter(f => f.type.startsWith('image/'));
-  if (!files.length) return toast('Only images can be added this way.');
+  files = files.filter(f => /^(image|video)\//.test(f.type) || clipExt(f.type, f.name));
+  if (!files.length) return toast('Only images and videos can be added this way.');
   const at = here(), failed = [];
   processing += files.length; status();
   let painted = 0;
   for (const f of files) {
     const id = newId();
     try {
-      const { files: out, fields } = await prepareImage(f, id);
-      change([addOp(id, block('image', { title: /^image\.\w+$/.test(f.name) ? '' : f.name.replace(/\.\w+$/, ''), ...fields }, at))], out);
+      const clip = !f.type.startsWith('image/');
+      const { files: out, fields } = clip ? await prepareClip(f, id, { name: f.name, cover: f.size <= 25 * 1024 * 1024 ? await coverOf(f) : null }) : await prepareImage(f, id);
+      change([addOp(id, block(clip ? 'clip' : 'image', { title: /^image\.\w+$/.test(f.name) ? '' : f.name.replace(/\.\w+$/, ''), ...fields }, at))], out);
       if (Date.now() - painted > 800) { render(); painted = Date.now(); }
     } catch (e) { failed.push(`${f.name}: ${e.message}`); }
     processing--; status();
   }
   render();
-  if (failed.length) toast(failed.length === 1 ? failed[0] : `${failed.length} images couldn’t be added. ${failed[0]}`);
+  if (failed.length) toast(failed.length === 1 ? failed[0] : `${failed.length} files couldn’t be added. ${failed[0]}`);
 }
 async function addText(v) {
   const url = /^https?:\/\/\S+$/.test(v) && safeUrl(v), id = newId(), at = here();
@@ -478,6 +526,7 @@ function panel() {
     return i;
   }
   const stage = vid ? h('iframe', { src: vid.embed, class: vid.short ? 'tall' : '', allow: 'fullscreen; encrypted-media; picture-in-picture', allowfullscreen: true, referrerpolicy: 'strict-origin-when-cross-origin', title: b.title || 'Video' })
+    : b.type === 'clip' ? player(b, { controls: true, autoplay: true, 'aria-label': b.title || 'Video' })
     : b.type === 'text' ? (own ? h('textarea', { value: b.text || '', 'aria-label': 'Text', onchange: e => save('text', e.target.value) }) : h('div', { class: 'read' }, b.text || ''))
     : fullImage() || h('a', { class: 'btn', href: src, target: '_blank', rel: 'noopener noreferrer' }, 'Open ' + host(src));
 
@@ -486,7 +535,7 @@ function panel() {
       own && h('button', { class: 'text', 'aria-label': `Remove tag ${t}`, onclick: () => { edit('blocks', id, { tags: lib.blocks[id].tags.filter(x => x !== t) }); drawTags(); } }, '×')))));
   drawTags();
   const isOn = c => !!lib.blocks[id]?.channels?.includes(c);
-  const facts = [['Added', date(b.created)], b.w && ['Original size', `${b.w} × ${b.h}`], big && ['File', big],
+  const facts = [['Added', date(b.created)], b.w && ['Original size', `${b.w} × ${b.h}`], big && ['File', big], b.type === 'clip' && ['File', h('a', { href: b.clip.startsWith('media/') ? b.clip : safeUrl(b.clip), target: '_blank', rel: 'noopener', style: 'color:var(--link)' }, b.clip.startsWith('media/') ? 'Open video' : `Plays from ${host(b.clip)}`)],
     src && ['Source', h('a', { href: src, target: '_blank', rel: 'noopener noreferrer', style: 'color:var(--link)' }, host(src))]].filter(Boolean);
   const mine = (b.channels || []).filter(c => lib.channels[c]);
 

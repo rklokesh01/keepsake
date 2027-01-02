@@ -33,6 +33,16 @@ try:
     pg.fill('.side input[list]','Poster, geometric'); pg.press('.side input[list]','Enter'); pg.fill('.pick input','jazz'); pg.press('.pick input','Enter'); pg.fill('.pick input',''); pg.wait_for_timeout(300); pg.screenshot(path='detail.png')
     pg.click('.stage >> text=Close'); saved(); b=[b for b in st()['lib']['blocks'].values() if b['title']=='Poster, jazz night'][0]
     ok(b['tags']==['poster','geometric'] and len(b['channels'])==1 and 'spacing' in b['note'],'rename, note, tags, channel persist')
+    # moving between blocks
+    T=lambda:pg.input_value('.side .title')
+    pg.click('.cell[data-id] >> nth=0'); a=T(); ok(pg.locator('.arrow.prev').count()==0,'no back arrow on the first block')
+    pg.click('.arrow.next'); b=T(); pg.click('.arrow.next'); c=T(); pg.wait_for_timeout(300); pg.screenshot(path='arrows.png'); pg.click('.arrow.prev'); ok(len({a,b,c})==3 and T()==b,'arrow buttons move between blocks')
+    pg.keyboard.press('ArrowRight'); ok(T()==c,'arrow keys move between blocks')
+    sw=lambda x,y:pg.evaluate("([x,y])=>{const s=document.querySelector('.stage img'),t=(n,X)=>s.dispatchEvent(new TouchEvent(n,{bubbles:true,cancelable:true,touches:n==='touchend'?[]:[new Touch({identifier:1,target:s,clientX:X,clientY:300})],changedTouches:[new Touch({identifier:1,target:s,clientX:X,clientY:300})]}));t('touchstart',x);t('touchend',y)}",[x,y])
+    sw(100,300); ok(T()==b,'swipe moves between blocks'); sw(300,290); ok(T()==b,'a tap does not')
+    for _ in range(18): pg.keyboard.press('ArrowRight')
+    ok(pg.locator('.arrow.next').count()==0,'no next arrow on the last block')
+    pg.set_viewport_size({'width':390,'height':800}); pg.keyboard.press('ArrowLeft'); pg.wait_for_timeout(300); pg.screenshot(path='arrows-phone.png'); pg.set_viewport_size({'width':1360,'height':860}); pg.keyboard.press('Escape')
     # bulk
     pg.click('.bar >> text=Select'); c=pg.locator('.cell[data-id]'); c.nth(0).click(); c.nth(6).click(modifiers=['Shift']); ok('7 selected' in pg.inner_text('#bulk'),'shift select')
     pg.click('#bulk >> text=Add to channel'); pg.click('.pick >> text=Interface shots'); pg.click('#dialog >> text=Done')

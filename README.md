@@ -24,7 +24,7 @@ If a new version of the extension comes out, replace the files in that folder, c
 
 ## Organise
 
-Channels are folders. A block can be in several, and channels can sit inside channels. Drag a block onto a channel, or use Select (Shift-click for a range) to file, tag or delete many at once. `/` searches; arrow keys move between open blocks.
+Channels are folders. A block can be in several, and channels can sit inside channels. Drag a block onto a channel, or use Select (Shift-click for a range) to file, tag or delete many at once. `/` searches. With a block open, use the arrows beside it, the left and right arrow keys, or swipe on a phone to move to the next one.
 
 ## Delete
 
@@ -34,7 +34,18 @@ Open a block and click **Delete block**, or use Select to delete many at once. Y
 
 This repository holds everything: the site, the extension and all that you've saved. To keep a copy elsewhere, click Code, then Download ZIP.
 
-To have Claude change something, start a chat, give it this repository's address, and ask it to read `CLAUDE.md` first. That file explains how everything works and what not to touch.
+### Letting Claude make changes
+
+Any Claude account can do this, not just the one that built it. Start a chat and paste:
+
+> Read CLAUDE.md in https://github.com/rklokesh01/keepsake first, then help me change something in Keepsake: …
+
+Claude can read everything straight away. To publish changes it also needs one of these:
+
+- **GitHub connected** in that Claude account's settings, under Connectors. Sign in to GitHub as the owner of this repository and give access to `keepsake`. You do this once per Claude account.
+- **Your browser**, with the Claude extension and GitHub signed in.
+
+If the Claude account belongs to someone else, add their GitHub account under Settings, Collaborators in this repository. They will be able to change and delete anything here, so only add people you trust. Never share your token or password.
 
 ## Good to know
 

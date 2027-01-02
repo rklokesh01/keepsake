@@ -511,6 +511,20 @@ function openBlock(id) { openId = id; panel(); }
 function closeBlock() { document.activeElement?.blur(); openId = null; $('#panel').replaceChildren(); render(); }
 function step(d) { const n = current[current.indexOf(openId) + d]; if (n) { document.activeElement?.blur(); openBlock(n); } }
 
+// Swipe left or right on a phone. Leaves the video controls, text and pinch zoom alone.
+function swipe() {
+  let from = null;
+  return {
+    ontouchstart: e => { from = e.touches.length === 1 && !/VIDEO|TEXTAREA/.test(e.target.tagName) ? e.touches[0] : null; },
+    ontouchmove: e => { if (e.touches.length > 1) from = null; },
+    ontouchend: e => {
+      if (!from || (visualViewport?.scale || 1) > 1.05) return;
+      const t = e.changedTouches[0], dx = t.clientX - from.clientX, dy = t.clientY - from.clientY;
+      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) { e.preventDefault(); step(dx < 0 ? 1 : -1); }
+    },
+  };
+}
+
 function panel() {
   const id = openId, b = lib.blocks[id]; if (!b) return closeBlock();
   const own = canEdit(), i = current.indexOf(id), src = safeUrl(b.source);
@@ -530,6 +544,9 @@ function panel() {
     : b.type === 'text' ? (own ? h('textarea', { value: b.text || '', 'aria-label': 'Text', onchange: e => save('text', e.target.value) }) : h('div', { class: 'read' }, b.text || ''))
     : fullImage() || h('a', { class: 'btn', href: src, target: '_blank', rel: 'noopener noreferrer' }, 'Open ' + host(src));
 
+  const after = lib.blocks[current[i + 1]];
+  if (i >= 0 && after?.type === 'image') img(after, true);
+
   const tagBox = h('div'), drawTags = () => tagBox.replaceChildren(h('div', { class: 'tags', style: own ? 'margin-bottom:8px' : '' }, (lib.blocks[id]?.tags || []).map(t =>
     h('span', { class: 'tag' }, h('a', { href: '#/tag/' + encodeURIComponent(t), onclick: () => closeBlock() }, t),
       own && h('button', { class: 'text', 'aria-label': `Remove tag ${t}`, onclick: () => { edit('blocks', id, { tags: lib.blocks[id].tags.filter(x => x !== t) }); drawTags(); } }, '×')))));
@@ -540,8 +557,10 @@ function panel() {
   const mine = (b.channels || []).filter(c => lib.channels[c]);
 
   $('#panel').replaceChildren(
-    h('div', { class: 'stage' }, h('div', { class: 'nav' }, h('button', { onclick: closeBlock }, 'Close'), h('span', { style: 'flex:1' }),
-      h('button', { class: 'text', disabled: i <= 0, onclick: () => step(-1) }, 'Previous'), h('button', { class: 'text', disabled: i < 0 || i >= current.length - 1, onclick: () => step(1) }, 'Next')), stage),
+    h('div', { class: 'stage', ...swipe() }, h('div', { class: 'nav' }, h('button', { onclick: closeBlock }, 'Close'), h('span', { style: 'flex:1' }),
+      current.length > 1 && i >= 0 && h('span', { class: 'text' }, `${i + 1} of ${current.length}`)),
+      i > 0 && h('button', { class: 'arrow prev', 'aria-label': 'Previous', title: 'Previous (←)', onclick: () => step(-1) }), stage,
+      i >= 0 && i < current.length - 1 && h('button', { class: 'arrow next', 'aria-label': 'Next', title: 'Next (→)', onclick: () => step(1) })),
     h('aside', { class: 'side' },
       own ? h('input', { class: 'title', value: b.title || '', placeholder: 'Untitled', 'aria-label': 'Name', onchange: e => save('title', e.target.value.trim()), onkeydown: e => e.key === 'Enter' && e.target.blur() }) : h('h2', { style: 'font-size:19px;font-weight:normal' }, b.title || 'Untitled'),
       own ? h('textarea', { class: 'field', value: b.note || '', placeholder: 'Add a note', 'aria-label': 'Note', onchange: e => save('note', e.target.value.trim()) }) : b.note && h('div', { style: 'white-space:pre-wrap' }, b.note),

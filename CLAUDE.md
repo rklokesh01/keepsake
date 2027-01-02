@@ -9,6 +9,26 @@ Keepsake is one person's Are.na-style library of images, clips, links and notes.
 
 There is no server. This repository is the database: every save is a commit made from the browser.
 
+## Taking over
+
+Any Claude account can work on this. Nothing about the project lives only in an earlier chat.
+
+1. **Get the code.** The repository is public: `git clone https://github.com/rklokesh01/keepsake`. Always start from a fresh copy; the owner and other Claude sessions may have changed it since.
+2. **Read** the rules below and "Decisions already made". Check `CHANGELOG.md` for what changed last.
+3. **Make the change, then test:** `sh tests/run.sh`. Every line should say PASS.
+4. **Publish.** You need one of these, in order of preference:
+   - **GitHub connected to this Claude account** (claude.ai settings, Connectors), signed in as the repository's owner or a collaborator, with access to `keepsake`. Then commit and push to `main`.
+   - **The owner's browser**, signed in to GitHub: upload at `https://github.com/rklokesh01/keepsake/upload/main/<folder>`. It keeps no folder structure, so do one folder at a time.
+   - **Neither:** give the owner the changed files and that upload link.
+5. **Just before publishing, pull again.** If a code file you changed also changed on GitHub, merge; don't overwrite.
+6. **Check the live site** a minute or two later, add a line to `CHANGELOG.md`, and tell the owner whether the extension needs a reload.
+
+Some things are not in the repository, on purpose:
+
+- **The GitHub token.** It is in the owner's browsers, and has an expiry date chosen when it was made. You never need to see it. If saving stops everywhere at once, it has probably expired.
+- **The owner's Keepsake password**, if set.
+- **The copy of the extension Chrome runs**, in a folder on the owner's Mac (see Publishing). Changing `extension/` here does not update it.
+
 ## Rules
 
 1. **Never overwrite, regenerate or delete `data/library.json`, `data/key.json` or `media/`.** They are the owner's collection and sign-in. When publishing code, upload only the code files you changed. They change constantly, so pull before you start.
@@ -34,7 +54,8 @@ There is no server. This repository is the database: every save is a commit made
 | `extension/worker.js` | Extension background: fetching, committing, upgrades |
 | `extension/content.js` | Save button and box shown on web pages |
 | `extension/popup.*`, `options.*` | Toolbar popup and sign-in page |
-| `tests/` | End-to-end tests against a stand-in for GitHub |
+| `tests/` | End-to-end tests against a stand-in for GitHub. Add a check for each new feature. |
+| `CHANGELOG.md` | What changed and when. Keep it current. |
 
 ## Data
 
